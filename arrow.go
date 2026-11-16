@@ -267,7 +267,11 @@ func (r *recordReader) Next() bool {
 		r.err = r.ctx.Err()
 		return false
 	default:
-		chunk := mapping.FetchChunk(r.res)
+		chunk, err := r.rows.fetchChunk(r.ctx)
+		if err != nil {
+			r.err = err
+			return false
+		}
 		if chunk.Ptr == nil {
 			return false
 		}
