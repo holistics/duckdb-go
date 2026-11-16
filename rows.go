@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"context"
 	"database/sql/driver"
 	"fmt"
 	"io"
@@ -22,6 +23,11 @@ type rows struct {
 	closeChunk bool
 	// rowCount is the number of scanned rows.
 	rowCount int
+	// streaming is true for a streaming result, which runs the query as its chunks are fetched.
+	streaming bool
+	// ctx is the query's context, which interrupts a streaming result's fetches.
+	// driver.Rows.Next takes no context, so it is kept from the query.
+	ctx context.Context //nolint:containedctx // see above
 	// cached column metadata to avoid repeated CGO calls
 	scanTypes   []reflect.Type
 	dbTypeNames []string
@@ -62,7 +68,10 @@ func (r *rows) Next(dst []driver.Value) error {
 			r.chunk.close()
 			r.closeChunk = false
 		}
-		chunk := mapping.FetchChunk(r.res)
+		chunk, err := r.fetchChunk(r.ctx)
+		if err != nil {
+			return err
+		}
 		if chunk.Ptr == nil {
 			return io.EOF
 		}
